@@ -717,6 +717,178 @@ def test_mouse_collections_use_the_human_collection_style():
     assert node['category'] == 'gene'
 
 
+def test_blank_names_and_duplicate_documents_are_skipped():
+    schema = _graph_schema(
+        [
+            {
+                'from_vertex_collections': ['genes'],
+                'to_vertex_collections': ['genes'],
+            },
+            {
+                'edge_collection': 'genes_genes',
+                'from_vertex_collections': ['genes', ''],
+                'to_vertex_collections': ['genes'],
+            },
+            {
+                'edge_collection': 'genes_genes',
+                'from_vertex_collections': ['genes'],
+                'to_vertex_collections': ['genes'],
+            },
+        ],
+        [
+            {'collection_type': 'document'},
+            _document('genes', properties=[
+                {'type': 'str'},
+                {'name': 'note', 'type': ['null']},
+            ]),
+            _document('genes'),
+            _document('motifs_QA'),
+        ],
+    )
+
+    result = build_schema_map(schema)
+    genes = next(node for node in result['nodes'] if node['id'] == 'genes')
+
+    assert [edge['id'] for edge in result['edges']] == [
+        'genes_genes::genes::genes',
+    ]
+    assert genes['properties'] == [{'name': 'note', 'type': 'str'}]
+    assert 'motifs_QA' not in {node['id'] for node in result['nodes']}
+
+
+def test_uncovered_edges_use_live_subtype_examples():
+    schema = {
+        'Graph Schema': [],
+        'Collection Schema': [
+            _document('transcripts'),
+            _document('motifs'),
+            {
+                'collection_name': 'broken_examples',
+                'collection_type': 'edge',
+                'example_edge': {'_from': 'genes/ENSG00000129696'},
+            },
+            {
+                'collection_name': 'transcripts_motifs',
+                'collection_type': 'edge',
+                'edge_properties': [
+                    'not-a-property',
+                    {'name': '_from', 'example': 'transcripts/ENST1'},
+                    {'name': '_to', 'example': 'motifs/1'},
+                ],
+                'subtypes': [{
+                    'properties': [
+                        {'name': '_from', 'example': 'transcripts/ENST1'},
+                        {'name': '_to', 'example': 'motifs/1'},
+                    ],
+                }],
+            },
+        ],
+    }
+    curated = {'collections': {'transcripts_motifs': {}}}
+
+    result = build_schema_map(schema, curated)
+
+    assert [edge['id'] for edge in result['edges']] == [
+        'transcripts_motifs::transcripts::motifs',
+    ]
+    assert result['edges'][0]['subtypes'] == [{
+        'name': [],
+        'method': [],
+        'source': [],
+        'label': [],
+    }]
+
+
+def test_source_relation_without_source_uses_method():
+    schema = _graph_schema(
+        [{
+            'edge_collection': 'proteins_proteins',
+            'from_vertex_collections': ['proteins'],
+            'to_vertex_collections': ['proteins'],
+        }],
+        [
+            _document('proteins'),
+            {
+                'collection_name': 'proteins_proteins',
+                'collection_type': 'edge',
+                'edge_properties': [
+                    {'name': 'method', 'enum': ['two hybrid']},
+                ],
+            },
+        ],
+    )
+
+    result = build_schema_map(schema)
+
+    assert result['edges'][0]['label'] == 'two hybrid'
+
+
+def test_genes_genes_without_subtypes_reads_the_example():
+    def label_for(edge_fields):
+        schema = _graph_schema(
+            [{
+                'edge_collection': 'genes_genes',
+                'from_vertex_collections': ['genes'],
+                'to_vertex_collections': ['genes'],
+            }],
+            [
+                _document('genes'),
+                {
+                    'collection_name': 'genes_genes',
+                    'collection_type': 'edge',
+                    'edge_properties': edge_fields.get('edge_properties', []),
+                    'example_edge': edge_fields.get('example_edge'),
+                },
+            ],
+        )
+        return build_schema_map(schema)['edges'][0]['label']
+
+    assert label_for({
+        'edge_properties': [{
+            'name': 'source',
+            'enum': ['BioGRID', 'IGVF'],
+        }],
+    }) == 'BioGRID, IGVF'
+    assert label_for({
+        'example_edge': {
+            'source': 'IGVF',
+            'method': 'Perturb-seq',
+        },
+    }) == 'Perturb-seq'
+    assert label_for({
+        'example_edge': {'source': 'COXPRESdb'},
+    }) == 'COXPRESdb'
+    assert label_for({
+        'example_edge': {'method': 1},
+    }) == '1'
+
+
+def test_canvas_label_keeps_three_names():
+    schema = _graph_schema(
+        [{
+            'edge_collection': 'variants_genes',
+            'from_vertex_collections': ['variants'],
+            'to_vertex_collections': ['genes'],
+        }],
+        [
+            _document('variants'),
+            _document('genes'),
+            {
+                'collection_name': 'variants_genes',
+                'collection_type': 'edge',
+                'edge_properties': [{
+                    'name': 'method',
+                    'enum': ['eQTL', 'eQTL', 'GWAS', 'pQTL', 'sQTL'],
+                }],
+            },
+        ],
+    )
+
+    result = build_schema_map(schema)
+
+    assert result['edges'][0]['label'] == 'eQTL, GWAS, pQTL, +1'
+
+
 def test_schema_page_renders(client):
     response = client.get('/schema')
     assert response.status_code == 200
