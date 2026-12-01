@@ -31,7 +31,8 @@ from prompt_template import (
     AQL_GENERATION_PROMPT,
     get_aql_generation_prompt,
 )
-from schema_merge import apply_curated_edge_schema
+from schema_map import build_schema_map
+from schema_merge import apply_curated_edge_schema, load_curated_edge_schema
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -443,9 +444,40 @@ def graph_query_generator_execute():
         return jsonify({'aql_query': aql_query, 'error': str(e)}), 500
 
 
+def _curated_edge_schema_for_map():
+    if not CURATED_EDGE_SCHEMA_PATH.is_file():
+        return None
+    try:
+        return load_curated_edge_schema(CURATED_EDGE_SCHEMA_PATH)
+    except (OSError, json.JSONDecodeError) as exc:
+        app.logger.error(
+            'Failed to load curated edge schema from %s: %s',
+            CURATED_EDGE_SCHEMA_PATH,
+            exc,
+        )
+        return None
+
+
 @app.route('/', methods=['GET'])
 def index():
     return render_template('index.html', max_aql_limit=MAX_AQL_LIMIT)
+
+
+@app.route('/schema', methods=['GET'])
+def schema_page():
+    return render_template('schema.html')
+
+
+@app.route('/api/schema-map', methods=['GET'])
+def schema_map_api():
+    if not graph or not getattr(graph, 'schema', None):
+        return jsonify({
+            'error': 'ArangoDB graph not initialized properly'
+        }), 503
+    return jsonify(build_schema_map(
+        graph.schema,
+        _curated_edge_schema_for_map(),
+    ))
 
 # Create Flask endpoint for health check
 
