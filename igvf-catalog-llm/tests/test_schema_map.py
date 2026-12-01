@@ -1,3 +1,4 @@
+import json
 from unittest.mock import Mock, patch
 
 import pytest
@@ -756,3 +757,50 @@ def test_schema_map_route_returns_builder_result(client):
     payload = response.get_json()
     assert payload['edges'][0]['id'] == 'variants_genes::variants::genes'
     assert payload['nodes'][0]['id'] == 'variants'
+
+
+def _variants_genes_graph():
+    schema = _graph_schema(
+        [{
+            'edge_collection': 'variants_genes',
+            'from_vertex_collections': ['variants'],
+            'to_vertex_collections': ['genes'],
+        }],
+        [_document('variants'), _document('genes')],
+    )
+    fake_graph = Mock()
+    fake_graph.schema = schema
+    return fake_graph
+
+
+def test_schema_map_route_loads_curated_schema(client, tmp_path):
+    curated_path = tmp_path / 'curated.json'
+    curated_path.write_text(json.dumps({
+        'collections': {
+            'variants_genes': {
+                'subtypes': [{
+                    'discriminators': {'method': ['eQTL']},
+                }],
+            },
+        },
+    }))
+    with patch('app.graph', _variants_genes_graph()), \
+            patch('app.CURATED_EDGE_SCHEMA_PATH', curated_path):
+        response = client.get('/api/schema-map')
+
+    assert response.status_code == 200
+    assert response.get_json()['edges'][0]['label'] == 'eQTL'
+
+
+def test_schema_map_route_ignores_unreadable_curated_schema(
+    client, tmp_path, caplog,
+):
+    curated_path = tmp_path / 'curated.json'
+    curated_path.write_text('{')
+    with patch('app.graph', _variants_genes_graph()), \
+            patch('app.CURATED_EDGE_SCHEMA_PATH', curated_path):
+        response = client.get('/api/schema-map')
+
+    assert response.status_code == 200
+    assert response.get_json()['edges'][0]['label'] == 'variants_genes'
+    assert 'Failed to load curated edge schema' in caplog.text
