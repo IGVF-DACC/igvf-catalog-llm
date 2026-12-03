@@ -357,7 +357,7 @@
         return { data: node };
       }).concat(visibleEdges.map(function (edge) {
         return {
-          data: Object.assign({ curveDistance: 0 }, edge),
+          data: Object.assign({}, edge),
         };
       })),
       minZoom: 0.05,
@@ -451,6 +451,9 @@
         })
         .update();
       graph.edges().forEach(function (edge) {
+        if (edge.data('curveDistance') == null) {
+          edge.data('curveDistance', 0);
+        }
         if (edge.source().id() === edge.target().id()) {
           edge.style({
             'loop-direction': '-90deg',
@@ -464,7 +467,7 @@
       });
     } else {
       graph.edges().forEach(function (edge, index) {
-        if (edge.data('curveDistance') || edge.source().id() === edge.target().id()) {
+        if (edge.data('curveDistance') != null || edge.source().id() === edge.target().id()) {
           return;
         }
         edge.data('curveDistance', index % 2 === 0 ? 40 : -40);
