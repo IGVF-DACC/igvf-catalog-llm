@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from app import app, limiter
+from app import _load_curated_edge_schema_for_map, app, limiter
 from schema_map import build_schema_map
 
 
@@ -25,6 +25,13 @@ def _document(name, properties=None, example_document=None):
     if example_document is not None:
         entry['example_document'] = example_document
     return entry
+
+
+def _edge(name):
+    return {
+        'collection_name': name,
+        'collection_type': 'edge',
+    }
 
 
 def _graph_schema(edge_definitions, collections):
@@ -132,6 +139,7 @@ def test_method_values_describe_the_relationship():
         [
             _document('variants'),
             _document('genes'),
+            _edge('variants_genes'),
         ],
     )
     curated = {
@@ -201,7 +209,11 @@ def test_source_used_when_method_is_missing():
             'from_vertex_collections': ['complexes'],
             'to_vertex_collections': ['proteins'],
         }],
-        [_document('complexes'), _document('proteins')],
+        [
+            _document('complexes'),
+            _document('proteins'),
+            _edge('complexes_proteins'),
+        ],
     )
     result = build_schema_map(schema, {
         'collections': {
@@ -244,6 +256,9 @@ def test_self_interaction_collections_use_source():
             _document('genes'),
             _document('proteins'),
             _document('mm_genes'),
+            _edge('genes_genes'),
+            _edge('proteins_proteins'),
+            _edge('mm_genes_mm_genes'),
         ],
     )
     result = build_schema_map(schema, {
@@ -295,7 +310,7 @@ def test_genes_genes_biogrid_uses_source_and_other_sources_use_method():
             'from_vertex_collections': ['genes'],
             'to_vertex_collections': ['genes'],
         }],
-        [_document('genes')],
+        [_document('genes'), _edge('genes_genes')],
     )
     result = build_schema_map(schema, {
         'collections': {
@@ -341,7 +356,7 @@ def test_ontology_terms_edges_use_one_relationship_label():
             'from_vertex_collections': ['ontology_terms'],
             'to_vertex_collections': ['ontology_terms'],
         }],
-        [_document('ontology_terms')],
+        [_document('ontology_terms'), _edge('ontology_terms_ontology_terms')],
     )
     result = build_schema_map(schema, {
         'collections': {
@@ -631,6 +646,7 @@ def test_genes_transcripts_pairs_human_with_human_and_mouse_with_mouse():
             _document('mm_genes'),
             _document('transcripts'),
             _document('mm_transcripts'),
+            _edge('genes_transcripts'),
         ],
     }
     curated = {
@@ -651,6 +667,33 @@ def test_genes_transcripts_pairs_human_with_human_and_mouse_with_mouse():
         'genes_transcripts::genes::transcripts',
         'genes_transcripts::mm_genes::mm_transcripts',
     }
+
+
+def test_missing_or_empty_curated_collection_is_not_drawn():
+    schema = _graph_schema(
+        [{
+            'edge_collection': 'genes_transcripts',
+            'from_vertex_collections': ['genes'],
+            'to_vertex_collections': ['transcripts'],
+        }],
+        [_document('genes'), _document('transcripts')],
+    )
+    result = build_schema_map(schema, {
+        'collections': {
+            'genes_transcripts': {
+                'from_collections': ['genes'],
+                'to_collections': ['transcripts'],
+                'subtypes': [{
+                    'properties': [
+                        {'name': '_from', 'example': 'genes/ENSG1'},
+                        {'name': '_to', 'example': 'transcripts/ENST1'},
+                    ],
+                }],
+            },
+        },
+    })
+
+    assert result['edges'] == []
 
 
 def test_only_genes_mm_genes_is_shared_by_both_organism_views():
@@ -886,7 +929,7 @@ def test_canvas_label_keeps_three_names():
 
     result = build_schema_map(schema)
 
-    assert result['edges'][0]['label'] == 'eQTL, GWAS, pQTL, +1'
+    assert result['edges'][0]['label'] == 'eQTL, GWAS, pQTL, ...'
 
 
 def test_schema_page_renders(client):
@@ -919,10 +962,8 @@ def test_schema_map_route_returns_builder_result(client):
     )
     fake_graph = Mock()
     fake_graph.schema = schema
-    missing = Mock()
-    missing.is_file.return_value = False
     with patch('app.graph', fake_graph), \
-            patch('app.CURATED_EDGE_SCHEMA_PATH', missing):
+            patch('app.curated_edge_schema_for_map', None):
         response = client.get('/api/schema-map')
 
     assert response.status_code == 200
@@ -938,16 +979,19 @@ def _variants_genes_graph():
             'from_vertex_collections': ['variants'],
             'to_vertex_collections': ['genes'],
         }],
-        [_document('variants'), _document('genes')],
+        [
+            _document('variants'),
+            _document('genes'),
+            _edge('variants_genes'),
+        ],
     )
     fake_graph = Mock()
     fake_graph.schema = schema
     return fake_graph
 
 
-def test_schema_map_route_loads_curated_schema(client, tmp_path):
-    curated_path = tmp_path / 'curated.json'
-    curated_path.write_text(json.dumps({
+def test_schema_map_route_uses_startup_curated_schema(client):
+    curated = {
         'collections': {
             'variants_genes': {
                 'subtypes': [{
@@ -955,24 +999,37 @@ def test_schema_map_route_loads_curated_schema(client, tmp_path):
                 }],
             },
         },
-    }))
+    }
     with patch('app.graph', _variants_genes_graph()), \
-            patch('app.CURATED_EDGE_SCHEMA_PATH', curated_path):
+            patch('app.curated_edge_schema_for_map', curated):
         response = client.get('/api/schema-map')
 
     assert response.status_code == 200
     assert response.get_json()['edges'][0]['label'] == 'eQTL'
 
 
-def test_schema_map_route_ignores_unreadable_curated_schema(
-    client, tmp_path, caplog,
-):
+def test_curated_edge_schema_is_loaded_from_file(tmp_path):
+    curated_path = tmp_path / 'curated.json'
+    curated_path.write_text(json.dumps({
+        'collections': {'genes_genes': {}},
+    }))
+    with patch('app.CURATED_EDGE_SCHEMA_PATH', curated_path):
+        loaded = _load_curated_edge_schema_for_map()
+
+    assert loaded == {'collections': {'genes_genes': {}}}
+
+
+def test_missing_curated_edge_schema_loads_as_empty(tmp_path):
+    missing = tmp_path / 'missing.json'
+    with patch('app.CURATED_EDGE_SCHEMA_PATH', missing):
+        assert _load_curated_edge_schema_for_map() is None
+
+
+def test_unreadable_curated_edge_schema_is_ignored(tmp_path, caplog):
     curated_path = tmp_path / 'curated.json'
     curated_path.write_text('{')
-    with patch('app.graph', _variants_genes_graph()), \
-            patch('app.CURATED_EDGE_SCHEMA_PATH', curated_path):
-        response = client.get('/api/schema-map')
+    with patch('app.CURATED_EDGE_SCHEMA_PATH', curated_path):
+        loaded = _load_curated_edge_schema_for_map()
 
-    assert response.status_code == 200
-    assert response.get_json()['edges'][0]['label'] == 'variants_genes'
+    assert loaded is None
     assert 'Failed to load curated edge schema' in caplog.text

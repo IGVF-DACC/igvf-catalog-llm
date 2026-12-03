@@ -1,3 +1,4 @@
+import copy
 import json
 import logging
 import os
@@ -301,7 +302,22 @@ def _parse_limit_and_page(data):
     return limit, page * limit, None
 
 
+def _load_curated_edge_schema_for_map():
+    if not CURATED_EDGE_SCHEMA_PATH.is_file():
+        return None
+    try:
+        return load_curated_edge_schema(CURATED_EDGE_SCHEMA_PATH)
+    except (OSError, json.JSONDecodeError) as exc:
+        app.logger.error(
+            'Failed to load curated edge schema from %s: %s',
+            CURATED_EDGE_SCHEMA_PATH,
+            exc,
+        )
+        return None
+
+
 graph, arango_healthy, arango_error = initialize_arango_graph()
+curated_edge_schema_for_map = _load_curated_edge_schema_for_map()
 if graph:
     collection_schema = graph.schema['Collection Schema']
     collection_names = initialize_collection_names(collection_schema)
@@ -320,8 +336,10 @@ def get_updated_graph(graph, collection_schema, selected_collection_names):
             if collection['collection_name'] == collection_name:
                 collection_schema_updated.append(collection)
                 break
-    updated_graph = graph
-    updated_graph.schema['Collection Schema'] = collection_schema_updated
+    updated_graph = copy.copy(graph)
+    schema = dict(graph.schema)
+    schema['Collection Schema'] = collection_schema_updated
+    updated_graph.set_schema(schema)
     return updated_graph
 
 
@@ -444,20 +462,6 @@ def graph_query_generator_execute():
         return jsonify({'aql_query': aql_query, 'error': str(e)}), 500
 
 
-def _curated_edge_schema_for_map():
-    if not CURATED_EDGE_SCHEMA_PATH.is_file():
-        return None
-    try:
-        return load_curated_edge_schema(CURATED_EDGE_SCHEMA_PATH)
-    except (OSError, json.JSONDecodeError) as exc:
-        app.logger.error(
-            'Failed to load curated edge schema from %s: %s',
-            CURATED_EDGE_SCHEMA_PATH,
-            exc,
-        )
-        return None
-
-
 @app.route('/', methods=['GET'])
 def index():
     return render_template('index.html', max_aql_limit=MAX_AQL_LIMIT)
@@ -476,7 +480,7 @@ def schema_map_api():
         }), 503
     return jsonify(build_schema_map(
         graph.schema,
-        _curated_edge_schema_for_map(),
+        curated_edge_schema_for_map,
     ))
 
 # Create Flask endpoint for health check

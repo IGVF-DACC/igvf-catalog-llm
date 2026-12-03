@@ -53,62 +53,72 @@ def test_build_response():
     assert result['title'] == 'IGVF Catalog LLM Query'
 
 
-def test_get_updated_graph():
-    """Test graph update function."""
-    mock_graph = Mock()
-    mock_graph.schema = {'Collection Schema': []}
+class _SchemaGraph:
+    """Stand-in with the same schema access as ArangoGraph."""
 
+    def __init__(self, schema):
+        self._schema = schema
+        self.db = object()
+
+    @property
+    def schema(self):
+        return self._schema
+
+    def set_schema(self, schema):
+        self._schema = schema
+
+
+def _schema_graph(collection_schema):
+    return _SchemaGraph({
+        'Graph Schema': [{'graph_name': 'igvf'}],
+        'Collection Schema': list(collection_schema),
+    })
+
+
+def test_get_updated_graph():
+    """Filtered schema is a copy. The startup graph stays complete."""
     collection_schema = [
         {'collection_name': 'genes', 'properties': ['id', 'name']},
         {'collection_name': 'variants', 'properties': ['id', 'position']},
         {'collection_name': 'diseases', 'properties': ['id', 'name']}
     ]
+    graph = _schema_graph(collection_schema)
 
-    selected_collection_names = ['genes', 'diseases']
+    result = get_updated_graph(graph, collection_schema, ['genes', 'diseases'])
 
-    result = get_updated_graph(
-        mock_graph, collection_schema, selected_collection_names)
-
-    assert result == mock_graph
-    assert len(result.schema['Collection Schema']) == 2
-    assert result.schema['Collection Schema'][0]['collection_name'] == 'genes'
-    assert result.schema['Collection Schema'][1]['collection_name'] == 'diseases'
+    assert result is not graph
+    assert result.db is graph.db
+    assert [item['collection_name'] for item in result.schema[
+        'Collection Schema']] == ['genes', 'diseases']
+    assert [item['collection_name'] for item in graph.schema[
+        'Collection Schema']] == ['genes', 'variants', 'diseases']
+    assert result.schema['Graph Schema'] == graph.schema['Graph Schema']
 
 
 def test_get_updated_graph_empty_selection():
-    """Test graph update function with empty selection."""
-    mock_graph = Mock()
-    mock_graph.schema = {'Collection Schema': []}
-
+    """An empty selection still leaves the startup schema in place."""
     collection_schema = [
         {'collection_name': 'genes', 'properties': ['id', 'name']}
     ]
+    graph = _schema_graph(collection_schema)
 
-    selected_collection_names = []
+    result = get_updated_graph(graph, collection_schema, [])
 
-    result = get_updated_graph(
-        mock_graph, collection_schema, selected_collection_names)
-
-    assert result == mock_graph
-    assert len(result.schema['Collection Schema']) == 0
+    assert result.schema['Collection Schema'] == []
+    assert graph.schema['Collection Schema'] == collection_schema
 
 
 def test_get_updated_graph_nonexistent_collection():
-    """Test graph update function with nonexistent collection."""
-    mock_graph = Mock()
-    mock_graph.schema = {'Collection Schema': []}
-
+    """Unknown names add nothing and do not change the startup schema."""
     collection_schema = [
         {'collection_name': 'genes', 'properties': ['id', 'name']}
     ]
+    graph = _schema_graph(collection_schema)
 
-    selected_collection_names = ['nonexistent']
+    result = get_updated_graph(graph, collection_schema, ['nonexistent'])
 
-    result = get_updated_graph(
-        mock_graph, collection_schema, selected_collection_names)
-
-    assert result == mock_graph
-    assert len(result.schema['Collection Schema']) == 0
+    assert result.schema['Collection Schema'] == []
+    assert graph.schema['Collection Schema'] == collection_schema
 
 
 def _patch_arango_connect(mock_graph=None):

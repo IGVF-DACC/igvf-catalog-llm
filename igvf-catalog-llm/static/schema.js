@@ -1,5 +1,10 @@
 (function () {
   const schemaError = document.getElementById('schema-error');
+  if (typeof cytoscape !== 'function') {
+    schemaError.hidden = false;
+    schemaError.textContent = 'The graph library failed to load.';
+    return;
+  }
   const schemaEmpty = document.getElementById('schema-empty');
   const schemaToolbar = document.getElementById('schema-toolbar');
   const schemaBody = document.getElementById('schema-body');
@@ -38,7 +43,7 @@
   const MOUSE_POSITIONS = {
     mm_genes: { x: 342, y: 117 },
     genes: { x: 649, y: 113 },
-    mm_proteins: { x: 919, y: 213 },
+    proteins: { x: 919, y: 213 },
     mm_genomic_elements: { x: 138, y: 313 },
     mm_transcripts: { x: 579, y: 363 },
     mm_variants: { x: 477, y: 574 },
@@ -59,6 +64,17 @@
     extras.forEach(function (node, index) {
       node.position({ x: index * 200, y: 520 });
     });
+  }
+
+  function fitAll() {
+    if (!graph) {
+      return;
+    }
+    if (organismView === 'mouse') {
+      fitWithLabels(graph, 16);
+    } else {
+      graph.fit(graph.elements(), 28);
+    }
   }
 
   function fitWithLabels(cy, padding) {
@@ -246,7 +262,7 @@
     if (!graph) {
       return;
     }
-    applySearch(schemaSearch.value);
+    applySearch(schemaSearch.value, false);
   }
 
   function focusElements(elements, primary) {
@@ -273,8 +289,13 @@
         return;
       }
       const mid = (group.length - 1) / 2;
+      const anchor = key.split('\0')[0];
       group.forEach(function (edge, index) {
-        edge.data('curveDistance', (index - mid) * 70);
+        let distance = (index - mid) * 70;
+        if (edge.source().id() !== anchor) {
+          distance = -distance;
+        }
+        edge.data('curveDistance', distance);
       });
     });
   }
@@ -285,14 +306,10 @@
     });
   }
 
-  function displayCollection(name, view) {
+  function collectionLabel(name, view) {
     if (view === 'mouse' && name === 'proteins') {
-      return 'mm_proteins';
+      return 'Mouse Proteins';
     }
-    return name;
-  }
-
-  function collectionLabel(name) {
     return String(name || '').split('_').filter(function (word) {
       return word;
     }).map(function (word) {
@@ -304,28 +321,17 @@
   }
 
   function renderSchema(payload) {
-    const visibleEdges = edgesForView(payload.edges || [], organismView).map(
-      function (edge) {
-        const source = displayCollection(edge.source, organismView);
-        const target = displayCollection(edge.target, organismView);
-        if (source === edge.source && target === edge.target) {
-          return edge;
-        }
-        return Object.assign({}, edge, { source: source, target: target });
-      }
-    );
+    const visibleEdges = edgesForView(payload.edges || [], organismView);
     const linked = {};
     visibleEdges.forEach(function (edge) {
       linked[edge.source] = true;
       linked[edge.target] = true;
     });
     const nodes = (payload.nodes || []).filter(function (node) {
-      return linked[displayCollection(node.id, organismView)];
+      return linked[node.id];
     }).map(function (node) {
-      const name = displayCollection(node.id, organismView);
       return Object.assign({}, node, {
-        id: name,
-        label: collectionLabel(name),
+        label: collectionLabel(node.id, organismView),
       });
     });
     if (graph) {
@@ -465,11 +471,7 @@
       });
       placeHuman(graph);
     }
-    if (organismView === 'mouse') {
-      fitWithLabels(graph, 16);
-    } else {
-      graph.fit(graph.elements(), 28);
-    }
+    fitAll();
 
     graph.on('tap', function (event) {
       if (event.target === graph) {
@@ -537,7 +539,7 @@
     return matches.length + ' collection' + (matches.length === 1 ? '' : 's');
   }
 
-  function applySearch(rawQuery) {
+  function applySearch(rawQuery, fit) {
     if (!graph) {
       return;
     }
@@ -545,6 +547,9 @@
     graph.elements().removeClass('dim lit');
     showPlaceholder();
     if (!matches) {
+      if (fit !== false) {
+        fitAll();
+      }
       if (schemaHover) {
         schemaHover.textContent = '';
       }
@@ -559,7 +564,9 @@
     }
     const neighborhood = matches.closedNeighborhood();
     graph.elements().difference(neighborhood).addClass('dim');
-    graph.fit(neighborhood, 48);
+    if (fit !== false) {
+      graph.fit(neighborhood, 48);
+    }
     if (schemaHover) {
       schemaHover.textContent = searchSummary(rawQuery);
     }

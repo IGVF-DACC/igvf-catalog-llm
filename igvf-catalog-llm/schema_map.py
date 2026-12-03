@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-# Canvas label shows this many relationship names, then "+N".
+# Canvas label shows this many relationship names, then "...".
 CANVAS_LABEL_LIMIT = 3
 # These collections describe the link by data source, not by method.
 # genes_genes is handled separately: BioGRID uses source, other
@@ -48,14 +48,27 @@ def build_schema_map(
     Links come from Arango graph edge definitions. Edge collections that
     those definitions do not cover take their endpoints from ``_from`` /
     ``_to`` examples on simple edges and on the curated edge file (the merged
-    schema drops those examples). Document collections with no link are
-    omitted.
+    schema drops those examples). A curated collection that is missing or
+    empty is not in the live schema, so it is not drawn. Document
+    collections with no link are omitted.
     """
     graph_schema = graph_schema or {}
     collection_schema = graph_schema.get('Collection Schema') or []
+    live_names = {
+        entry.get('collection_name')
+        for entry in collection_schema
+        if entry.get('collection_name')
+    }
     curated_collections = {}
+    curated_absent = set()
     if curated_edge_schema:
-        curated_collections = curated_edge_schema.get('collections') or {}
+        defined = curated_edge_schema.get('collections') or {}
+        curated_absent = set(defined) - live_names
+        curated_collections = {
+            name: entry
+            for name, entry in defined.items()
+            if name in live_names
+        }
 
     nodes_by_id = {}
     for entry in collection_schema:
@@ -74,7 +87,10 @@ def build_schema_map(
     for collection_name, source, target in _edge_definition_endpoints(
         graph_schema
     ):
-        if collection_name in curated_names:
+        if (
+            collection_name in curated_names
+            or collection_name in curated_absent
+        ):
             continue
         endpoints.append((collection_name, source, target))
     covered = {
@@ -540,8 +556,7 @@ def _canvas_label(names: List[str]) -> str:
     if len(names) <= CANVAS_LABEL_LIMIT:
         return ', '.join(names)
     shown = ', '.join(names[:CANVAS_LABEL_LIMIT])
-    extra = len(names) - CANVAS_LABEL_LIMIT
-    return '{}, +{}'.format(shown, extra)
+    return '{}, ...'.format(shown)
 
 
 def _find_collection(
