@@ -11,10 +11,14 @@
     <div>
       <h1>IGVF Catalog AQL Explorer</h1>
       <p>Generate AQL from a question, edit it, then run it against the catalog.</p>
+      <nav class="app-nav" aria-label="Pages">
+        <a href="/" aria-current="page">Query</a>
+        <a href="/schema">Schema</a>
+      </nav>
     </div>
     <label class="password-field">
       Password
-      <input id="password" type="password" autocomplete="current-password" placeholder="API password">
+      <input id="password" type="password" autocomplete="current-password" placeholder="App password">
     </label>
   </header>
 
@@ -80,7 +84,7 @@
   </main>
 
   <script>window.MAX_AQL_LIMIT = Number("{{ max_aql_limit }}");</script>
-  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
+  <script src="{{ url_for('static', filename='cytoscape.min.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

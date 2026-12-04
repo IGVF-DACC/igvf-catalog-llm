@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IGVF Catalog Schema</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="schema-page">
+  <header class="topbar">
+    <div>
+      <h1>IGVF Catalog schema</h1>
+      <p>Node types and the relationships between them. This is the catalog structure, not individual records.</p>
+      <nav class="app-nav" aria-label="Pages">
+        <a href="/">Query</a>
+        <a href="/schema" aria-current="page">Schema</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div id="schema-error" class="error" role="alert" hidden></div>
+    <section class="panel">
+      <div id="schema-toolbar" class="schema-toolbar" hidden>
+        <div class="view-toggle" role="group" aria-label="Organism">
+          <button id="view-human" type="button" class="active">Human</button>
+          <button id="view-mouse" type="button">Mouse</button>
+        </div>
+        <input id="schema-search" type="search" placeholder="Find a collection" aria-label="Find a collection" autocomplete="off">
+        <p id="schema-hover" class="status"></p>
+      </div>
+      <p id="schema-empty" class="empty" hidden>No collections in the catalog schema.</p>
+      <div id="schema-body" class="schema-body" hidden>
+        <div id="schema-graph"></div>
+        <aside id="schema-detail" class="schema-detail" aria-live="polite">
+          <p class="empty">Select a collection or relationship.</p>
+        </aside>
+      </div>
+      <p id="schema-hint" class="empty" hidden>Scroll to zoom, drag to pan. Click a collection or relationship for its fields.</p>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='cytoscape.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='schema.js') }}"></script>
+</body>
+</html>

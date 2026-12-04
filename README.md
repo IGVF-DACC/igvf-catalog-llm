@@ -44,7 +44,8 @@ IGVF Catalog LLM is a Flask-based web application that leverages OpenAI's GPT mo
 Create a `.env` file for following variables:
 
 - `CATALOG_USERNAME` (ArangoDB username)
-- `CATALOG_PASSWORD` (ArangoDB password)
+- `CATALOG_PASSWORD` (ArangoDB password, used only to connect to the database)
+- `APP_PASSWORD` (password for this app)
 - `OPENAI_API_KEY` (OpenAI API key)
 
 ### 2. Run with Docker Compose
@@ -87,7 +88,7 @@ Returns the status of the ArangoDB connection and LLM initialization.
 POST /query
 Content-Type: application/json
 {
-  "password": "<CATALOG_PASSWORD>",
+  "password": "<APP_PASSWORD>",
   "query": "Tell me about gene SAMD11"
 }
 ```
@@ -100,7 +101,7 @@ Generates AQL, runs it against ArangoDB, and asks the LLM to explain the rows.
 POST /graph-query-generator
 Content-Type: application/json
 {
-  "password": "<CATALOG_PASSWORD>",
+  "password": "<APP_PASSWORD>",
   "query": "Tell me about gene SAMD11"
 }
 ```

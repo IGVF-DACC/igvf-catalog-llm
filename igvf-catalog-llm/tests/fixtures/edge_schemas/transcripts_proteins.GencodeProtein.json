@@ -1,0 +1,28 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "edges/transcripts_proteins.GencodeProtein.json",
+    "db_collection_name": "transcripts_proteins",
+    "allOf": [
+        {
+            "type": "object",
+            "properties": {
+                "_from": {
+                    "collections": [
+                        "transcripts",
+                        "mm_transcripts"
+                    ]
+                },
+                "_to": {
+                    "collections": [
+                        "proteins"
+                    ]
+                },
+                "source": {
+                    "enum": [
+                        "GENCODE"
+                    ]
+                }
+            }
+        }
+    ]
+}

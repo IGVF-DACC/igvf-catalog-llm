@@ -34,6 +34,10 @@ def _compact_property(prop: Dict[str, Any]) -> Dict[str, Any]:
 
 
 _DISCRIMINATOR_KEYS = ('method', 'source', 'label')
+# Shown on the schema map, but left as the live sample for the LLM.
+_MAP_ONLY_COLLECTIONS = frozenset({
+    'ontology_terms_ontology_terms',
+})
 _COLLECTION_DISCRIMINATOR_KEYS = {
     'genes_genes': ('source',),
 }
@@ -134,8 +138,10 @@ def merge_curated_edge_schema(
 ) -> Dict[str, Any]:
     """Return a deep-copied schema with matching edge collections enriched.
 
-    Node (document) collections are left unchanged. Edge collections present
-    in curated_edge_schema are replaced with subtype-aware entries. Edges
+    Node (document) collections are left unchanged. Edge collections with two
+    or more curated subtypes are replaced with subtype-aware entries.
+    Single-subtype collections stay on the live sampled schema; their
+    from_collections and to_collections are for the schema map only. Edges
     missing from curated data keep their live-sampled schema entry.
     """
     merged = copy.deepcopy(graph_schema)
@@ -145,9 +151,14 @@ def merge_curated_edge_schema(
     updated: List[Dict[str, Any]] = []
     for entry in collection_schema:
         name = entry.get('collection_name')
+        if name and name.endswith('QA'):
+            continue
+        curated_collection = curated_collections.get(name)
         if (
             entry.get('collection_type') == 'edge'
-            and name in curated_collections
+            and curated_collection
+            and name not in _MAP_ONLY_COLLECTIONS
+            and len(curated_collection.get('subtypes') or []) >= 2
         ):
             updated.append(
                 build_curated_edge_collection_entry(

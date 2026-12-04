@@ -23,8 +23,6 @@ config: Dict[str, Any] = {
             'existing_resources_class': catalog_llm_dev.Resources,
             'account_and_region': catalog_llm_dev.US_WEST_2,
             'tags': [
-                ('time-to-live-hours', '72'),
-                ('turn-off-on-friday-night', 'yes'),
             ],
         },
         'dev': {
@@ -55,8 +53,6 @@ config: Dict[str, Any] = {
                 '/igvf-catalog-llm/curated_edge_schema.dev.json'
             ),
             'tags': [
-                ('time-to-live-hours', '72'),
-                ('turn-off-on-friday-night', 'yes'),
             ],
         },
         'dev': {
