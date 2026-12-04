@@ -359,7 +359,7 @@ def query():
         return jsonify({'error': 'password and query are required'}), 400
 
     # Check password
-    if data['password'] != os.environ.get('CATALOG_PASSWORD'):
+    if data['password'] != os.environ.get('APP_PASSWORD'):
         return jsonify({'error': 'wrong password'}), 403
 
     user_query = data['query']
@@ -398,7 +398,7 @@ def graph_query_generator():
     if not data or 'password' not in data or 'query' not in data:
         return jsonify({'error': 'password and query are required'}), 400
 
-    if data['password'] != os.environ.get('CATALOG_PASSWORD'):
+    if data['password'] != os.environ.get('APP_PASSWORD'):
         return jsonify({'error': 'wrong password'}), 403
 
     user_query = data['query']
@@ -439,7 +439,7 @@ def graph_query_generator_execute():
     if not data or 'password' not in data or 'aql' not in data:
         return jsonify({'error': 'password and aql are required'}), 400
 
-    if data['password'] != os.environ.get('CATALOG_PASSWORD'):
+    if data['password'] != os.environ.get('APP_PASSWORD'):
         return jsonify({'error': 'wrong password'}), 403
 
     aql_query = data['aql']

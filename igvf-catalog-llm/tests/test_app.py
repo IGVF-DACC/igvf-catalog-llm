@@ -520,6 +520,17 @@ def test_query_missing_data(client):
     assert 'password and query are required' in data['error']
 
 
+def test_query_database_password_is_not_the_app_password(client):
+    """The database password does not grant access to the app."""
+    response = client.post('/query', json={
+        'password': 'db_password',
+        'query': 'test query'
+    })
+    assert response.status_code == 403
+    data = json.loads(response.data)
+    assert 'wrong password' in data['error']
+
+
 def test_query_wrong_password(client):
     """Test query endpoint with wrong password."""
     response = client.post('/query', json={
