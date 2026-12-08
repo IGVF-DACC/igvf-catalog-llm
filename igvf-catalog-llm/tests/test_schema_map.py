@@ -78,7 +78,7 @@ def test_edge_definitions_become_directed_links():
     }]
     by_id = {node['id']: node for node in result['nodes']}
     assert by_id['variants']['label'] == 'variants'
-    assert by_id['variants']['shape'] == 'hexagon'
+    assert by_id['variants']['shape'] == 'round-hexagon'
     assert by_id['variants']['color'] == '#f3c6c0'
     assert by_id['genes']['shape'] == 'hexagon'
     assert by_id['genes']['color'] == '#8fceae'
