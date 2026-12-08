@@ -525,11 +525,11 @@ def test_document_collections_without_edges_are_omitted():
         [{
             'edge_collection': 'genomic_elements_biosamples',
             'from_vertex_collections': ['genomic_elements'],
-            'to_vertex_collections': ['biosamples'],
+            'to_vertex_collections': ['ontology_terms'],
         }],
         [
             _document('genomic_elements'),
-            _document('biosamples'),
+            _document('ontology_terms'),
             _document('studies'),
         ],
     )
@@ -538,18 +538,18 @@ def test_document_collections_without_edges_are_omitted():
 
     assert {node['id'] for node in result['nodes']} == {
         'genomic_elements',
-        'biosamples',
+        'ontology_terms',
     }
     elements = next(
         node for node in result['nodes'] if node['id'] == 'genomic_elements'
     )
     assert elements['shape'] == 'round-rectangle'
     assert elements['width'] > elements['height']
-    biosamples = next(
-        node for node in result['nodes'] if node['id'] == 'biosamples'
+    ontology_terms = next(
+        node for node in result['nodes'] if node['id'] == 'ontology_terms'
     )
-    assert biosamples['shape'] == 'pentagon'
-    assert biosamples['color'] == '#d5c6ea'
+    assert ontology_terms['shape'] == 'pentagon'
+    assert ontology_terms['color'] == '#d5c6ea'
 
 
 def test_examples_fill_edges_missing_from_the_named_graph():
@@ -669,6 +669,58 @@ def test_genes_transcripts_pairs_human_with_human_and_mouse_with_mouse():
     }
 
 
+def test_qualifier_follows_its_document_not_every_host_edge():
+    schema = {
+        'Graph Schema': [],
+        'Collection Schema': [
+            _document('genes'),
+            _document('mm_genes'),
+            _document('transcripts'),
+            _document('mm_transcripts'),
+            _document('genomic_elements'),
+            _edge('genes_transcripts'),
+            _edge('genes_transcripts_genes'),
+            _edge('genes_transcripts_genomic_elements'),
+        ],
+    }
+    curated = {
+        'collections': {
+            'genes_transcripts': {
+                'from_collections': ['genes', 'mm_genes'],
+                'to_collections': ['transcripts', 'mm_transcripts'],
+                'subtypes': [{
+                    'discriminators': {'source': ['GENCODE']},
+                }],
+            },
+            'genes_transcripts_genes': {
+                'from_collections': ['genes_transcripts'],
+                'to_collections': ['genes'],
+                'subtypes': [{
+                    'discriminators': {'method': ['MORF screen']},
+                }],
+            },
+            'genes_transcripts_genomic_elements': {
+                'from_collections': ['genes_transcripts'],
+                'to_collections': ['genomic_elements'],
+                'subtypes': [{
+                    'discriminators': {'method': ['ATAC-seq']},
+                }],
+            },
+        },
+    }
+
+    links = {
+        (link['collection'], link['targetEdge'], link['organism'])
+        for link in build_schema_map(schema, curated)['edgeLinks']
+    }
+
+    human_host = 'genes_transcripts::genes::transcripts'
+    assert links == {
+        ('genes_transcripts_genes', human_host, 'human'),
+        ('genes_transcripts_genomic_elements', human_host, 'human'),
+    }
+
+
 def test_missing_or_empty_curated_collection_is_not_drawn():
     schema = _graph_schema(
         [{
@@ -694,6 +746,85 @@ def test_missing_or_empty_curated_collection_is_not_drawn():
     })
 
     assert result['edges'] == []
+
+
+def test_edge_collection_endpoint_links_the_existing_edge():
+    schema = {
+        'Graph Schema': [],
+        'Collection Schema': [
+            _document('variants'),
+            _document('ontology_terms'),
+            _document('genes'),
+            _document('coding_variants'),
+            _document('proteins'),
+            _edge('variants_diseases'),
+            _edge('variants_diseases_genes'),
+            _edge('proteins_proteins'),
+            _edge('coding_variants_proteins_proteins'),
+        ],
+    }
+    curated = {
+        'collections': {
+            'variants_diseases': {
+                'from_collections': ['variants'],
+                'to_collections': ['ontology_terms'],
+                'subtypes': [{
+                    'discriminators': {'source': ['ClinGen']},
+                }],
+            },
+            'variants_diseases_genes': {
+                'from_collections': ['variants_diseases'],
+                'to_collections': ['genes'],
+                'subtypes': [{
+                    'discriminators': {
+                        'name': ['associated with'],
+                        'method': ['ClinGen'],
+                    },
+                }],
+            },
+            'proteins_proteins': {
+                'from_collections': ['proteins'],
+                'to_collections': ['proteins'],
+                'subtypes': [{
+                    'discriminators': {'source': ['IntAct']},
+                }],
+            },
+            'coding_variants_proteins_proteins': {
+                'from_collections': ['coding_variants'],
+                'to_collections': ['proteins_proteins'],
+                'subtypes': [{
+                    'discriminators': {
+                        'name': ['modulates interaction of'],
+                        'method': ['Arrayed semi-qY2H'],
+                    },
+                }],
+            },
+        },
+    }
+
+    result = build_schema_map(schema, curated)
+    node_ids = {node['id'] for node in result['nodes']}
+
+    assert 'variants_diseases' not in node_ids
+    assert 'proteins_proteins' not in node_ids
+    assert {edge['id'] for edge in result['edges']} == {
+        'variants_diseases::variants::ontology_terms',
+        'proteins_proteins::proteins::proteins',
+    }
+    by_collection = {link['collection']: link for link in result['edgeLinks']}
+    disease = by_collection['variants_diseases_genes']
+    assert disease['document'] == 'genes'
+    assert disease['direction'] == 'to-document'
+    assert disease['targetEdge'] == (
+        'variants_diseases::variants::ontology_terms'
+    )
+    assert disease['label'] == 'ClinGen'
+    assert disease['subtypes'][0]['name'] == ['associated with']
+    variant = by_collection['coding_variants_proteins_proteins']
+    assert variant['document'] == 'coding_variants'
+    assert variant['direction'] == 'to-edge'
+    assert variant['targetEdge'] == 'proteins_proteins::proteins::proteins'
+    assert variant['label'] == 'Arrayed semi-qY2H'
 
 
 def test_only_genes_mm_genes_is_shared_by_both_organism_views():

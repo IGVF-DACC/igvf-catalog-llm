@@ -20,21 +20,34 @@ _FIXED_RELATION_LABELS = {
 _BOTH_ORGANISM_COLLECTIONS = frozenset({'genes_mm_genes'})
 
 # Colors and shapes follow the catalog overview figure.
+# Each style is category, color, shape, width, height.
+_GENE_ENTITY_STYLE = ('gene', '#8fceae', 'hexagon', 92, 84)
+_VARIANT_ENTITY_STYLE = ('variant', '#f3c6c0', 'round-hexagon', 92, 84)
+_PHENOTYPE_ENTITY_STYLE = ('phenotype', '#d5c6ea', 'pentagon', 90, 86)
+_REGULATORY_ENTITY_STYLE = ('element', '#9ed6d4', 'round-rectangle', 124, 48)
+_META_ENTITY_STYLE = ('other', '#c5ced6', 'ellipse', 92, 64)
 _NODE_STYLES = {
-    'genes': ('gene', '#8fceae', 'hexagon', 78, 72),
-    'transcripts': ('gene', '#8fceae', 'hexagon', 78, 72),
-    'proteins': ('gene', '#8fceae', 'hexagon', 78, 72),
-    'pathways': ('gene', '#8fceae', 'hexagon', 78, 72),
-    'motifs': ('gene', '#8fceae', 'hexagon', 78, 72),
-    'variants': ('variant', '#f3c6c0', 'hexagon', 78, 72),
-    'coding_variants': ('variant', '#f3c6c0', 'hexagon', 86, 78),
-    'phenotypes': ('phenotype', '#d5c6ea', 'pentagon', 84, 78),
-    'diseases': ('phenotype', '#d5c6ea', 'pentagon', 78, 74),
-    'drugs': ('phenotype', '#d5c6ea', 'pentagon', 72, 70),
-    'biosamples': ('phenotype', '#d5c6ea', 'pentagon', 86, 78),
-    'genomic_elements': ('element', '#9ed6d4', 'round-rectangle', 156, 48),
+    # Gene-centric entities.
+    'genes': _GENE_ENTITY_STYLE,
+    'transcripts': _GENE_ENTITY_STYLE,
+    'proteins': _GENE_ENTITY_STYLE,
+    'pathways': _GENE_ENTITY_STYLE,
+    'motifs': _GENE_ENTITY_STYLE,
+    'genes_structure': _GENE_ENTITY_STYLE,
+    'complexes': _GENE_ENTITY_STYLE,
+    # Variant-centric entities.
+    'variants': _VARIANT_ENTITY_STYLE,
+    'coding_variants': _VARIANT_ENTITY_STYLE,
+    # Annotation entities.
+    # Diseases and biosamples live in ontology_terms.
+    'drugs': _PHENOTYPE_ENTITY_STYLE,
+    'ontology_terms': _PHENOTYPE_ENTITY_STYLE,
+    # Genomic elements.
+    'genomic_elements': _REGULATORY_ENTITY_STYLE,
+    # Meta entities.
+    'gene_programs': _META_ENTITY_STYLE,
 }
-_DEFAULT_NODE_STYLE = ('other', '#c5ced6', 'ellipse', 84, 52)
+_DEFAULT_NODE_STYLE = _META_ENTITY_STYLE
 
 EdgeEndpoints = Tuple[str, str, str]
 
@@ -49,8 +62,10 @@ def build_schema_map(
     those definitions do not cover take their endpoints from ``_from`` /
     ``_to`` examples on simple edges and on the curated edge file (the merged
     schema drops those examples). A curated collection that is missing or
-    empty is not in the live schema, so it is not drawn. Document
-    collections with no link are omitted.
+    empty is not in the live schema, so it is not drawn. An edge that
+    connects a document to another edge collection links onto that
+    existing edge instead of adding a node. Document collections with no
+    link are omitted.
     """
     graph_schema = graph_schema or {}
     collection_schema = graph_schema.get('Collection Schema') or []
@@ -104,21 +119,53 @@ def build_schema_map(
     ))
 
     edges = []
+    edge_names = _edge_collection_names(collection_schema)
+    regular_endpoints = []
+    qualifier_endpoints = []
     for collection_name, source, target in endpoints:
+        source_is_edge = source in edge_names
+        target_is_edge = target in edge_names
+        if source_is_edge != target_is_edge:
+            qualifier_endpoints.append((collection_name, source, target))
+            continue
+        regular_endpoints.append((collection_name, source, target))
+
+    edges_by_collection = {}
+    for collection_name, source, target in regular_endpoints:
         _ensure_node(nodes_by_id, source)
         _ensure_node(nodes_by_id, target)
-        entry = _find_collection(collection_schema, collection_name)
-        curated_collection = curated_collections.get(collection_name)
-        edges.append(_edge_payload(
+        edge = _edge_payload(
             collection_name,
             source,
             target,
-            entry,
-            curated_collection,
-        ))
+            _find_collection(collection_schema, collection_name),
+            curated_collections.get(collection_name),
+        )
+        edges.append(edge)
+        edges_by_collection.setdefault(collection_name, []).append(edge)
+
+    edge_links = []
+    for collection_name, source, target in qualifier_endpoints:
+        host_name = source if source in edge_names else target
+        document = target if source in edge_names else source
+        _ensure_node(nodes_by_id, document)
+        entry = _find_collection(collection_schema, collection_name)
+        curated_collection = curated_collections.get(collection_name)
+        for host in edges_by_collection.get(host_name, []):
+            if not _qualifier_matches_host(document, host):
+                continue
+            edge_links.append(_edge_link_payload(
+                collection_name,
+                document,
+                host,
+                source in edge_names,
+                entry,
+                curated_collection,
+            ))
 
     linked = {edge['source'] for edge in edges}
     linked.update(edge['target'] for edge in edges)
+    linked.update(link['document'] for link in edge_links)
     nodes = [
         node for node in nodes_by_id.values()
         if node['id'] in linked
@@ -126,6 +173,7 @@ def build_schema_map(
     return {
         'nodes': nodes,
         'edges': edges,
+        'edgeLinks': edge_links,
     }
 
 
@@ -346,6 +394,53 @@ def _collection_from_handle(value: Any) -> Optional[str]:
     return name or None
 
 
+def _edge_collection_names(
+    collection_schema: List[Dict[str, Any]],
+) -> set:
+    return {
+        entry.get('collection_name')
+        for entry in collection_schema
+        if (
+            entry.get('collection_type') == 'edge'
+            and entry.get('collection_name')
+        )
+    }
+
+
+def _edge_link_payload(
+    collection_name: str,
+    document: str,
+    host: Dict[str, Any],
+    toward_document: bool,
+    entry: Optional[Dict[str, Any]],
+    curated_collection: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """A document's link onto an existing edge, not a new collection node."""
+    subtypes = _subtypes_for(entry, curated_collection)
+    edge_properties = (entry or {}).get('edge_properties') or []
+    names = _display_names(
+        subtypes,
+        edge_properties,
+        collection_name,
+        (entry or {}).get('example_edge'),
+    )
+    return {
+        'id': '{}::{}::{}'.format(
+            collection_name, host['id'], document,
+        ),
+        'collection': collection_name,
+        'document': document,
+        'targetEdge': host['id'],
+        'direction': 'to-document' if toward_document else 'to-edge',
+        'label': _canvas_label(names),
+        'organism': _document_organism(document),
+        'subtypes': [
+            _summarize_subtype(subtype, collection_name)
+            for subtype in subtypes
+        ],
+    }
+
+
 def _edge_payload(
     collection_name: str,
     source: str,
@@ -382,6 +477,29 @@ def _edge_organism(collection_name: str, source: str, target: str) -> str:
     if source.startswith('mm_') or target.startswith('mm_'):
         return 'mouse'
     return 'human'
+
+
+def _document_organism(collection_name: str) -> str:
+    """A collection is mouse when its name starts with mm_."""
+    if _is_mouse(collection_name):
+        return 'mouse'
+    return 'human'
+
+
+def _qualifier_matches_host(
+    document: str,
+    host: Dict[str, Any],
+) -> bool:
+    """A qualifier attaches only to host edges of its own organism.
+
+    genes_transcripts is drawn for human and for mouse. A qualifier such
+    as genes_transcripts_genomic_elements names genomic_elements, which
+    is human, so it attaches to the human host edge only.
+    """
+    host_organism = host['organism']
+    if host_organism == 'both':
+        return True
+    return host_organism == _document_organism(document)
 
 
 def _subtypes_for(

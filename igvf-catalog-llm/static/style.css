@@ -30,10 +30,14 @@ main {
 
 .topbar {
   display: flex;
-  justify-content: space-between;
-  gap: 1.5rem;
-  align-items: flex-end;
+  flex-direction: column;
+  gap: 0.85rem;
   padding-bottom: 0.5rem;
+}
+
+.topbar-chrome {
+  display: flex;
+  align-items: center;
 }
 
 h1,
@@ -90,9 +94,14 @@ input::placeholder {
 }
 
 .password-field {
-  min-width: 220px;
+  min-width: 12rem;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.password-field input[type="password"] {
+  width: 12rem;
+  margin-top: 0;
 }
 
 .row,
@@ -237,7 +246,6 @@ th {
 .app-nav {
   display: flex;
   gap: 0.9rem;
-  margin-top: 0.55rem;
 }
 
 .app-nav a {
@@ -277,12 +285,130 @@ th {
   align-items: stretch;
 }
 
+.schema-graph-wrap {
+  position: relative;
+  min-width: 0;
+}
+
 #schema-graph {
   height: 75vh;
   min-height: 520px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fafcfd;
+}
+
+.schema-legend {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.schema-legend-label {
+  margin: 0;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: default;
+}
+
+.schema-legend-label:hover,
+.schema-legend-label:focus {
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--text);
+}
+
+.schema-legend-panel {
+  display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 14rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.98);
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.schema-legend:hover .schema-legend-panel,
+.schema-legend:focus-within .schema-legend-panel {
+  display: flex;
+}
+
+.schema-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.schema-legend-swatch {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  background: currentColor;
+}
+
+.schema-legend-swatch.gene {
+  color: #8fceae;
+  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
+}
+
+.schema-legend-swatch.variant {
+  color: #f3c6c0;
+  clip-path: polygon(25% 8%, 75% 8%, 96% 50%, 75% 92%, 25% 92%, 4% 50%);
+  border-radius: 2px;
+}
+
+.schema-legend-swatch.phenotype {
+  color: #d5c6ea;
+  clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%);
+}
+
+.schema-legend-swatch.element {
+  width: 1.15rem;
+  height: 0.55rem;
+  color: #9ed6d4;
+  border-radius: 999px;
+}
+
+.schema-legend-swatch.other {
+  color: #c5ced6;
+  border-radius: 50%;
+}
+
+.schema-legend-edge {
+  width: 1.15rem;
+  height: 0;
+  border-top: 1.5px solid #8aa0ad;
+}
+
+.schema-legend-edge.dashed {
+  border-top-style: dashed;
+  border-top-color: #5c6b76;
+}
+
+.schema-legend-label-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.3rem;
+  border: 1px solid #c5ced6;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1c2430;
+  font-size: 0.72rem;
+  line-height: 1.2;
 }
 
 .schema-detail {
@@ -327,13 +453,12 @@ th {
 }
 
 @media (max-width: 720px) {
-  .topbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
   .password-field {
     min-width: 0;
+  }
+
+  .password-field input[type="password"] {
+    width: 100%;
   }
 
   .schema-body {
