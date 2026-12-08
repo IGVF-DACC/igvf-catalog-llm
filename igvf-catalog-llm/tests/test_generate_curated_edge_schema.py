@@ -21,10 +21,12 @@ def test_skips_edges_base():
     assert parse_edge_schema_file(FIXTURES / 'edges.base.json') is None
 
 
-def test_skips_excluded_ontology_terms_collection():
-    assert parse_edge_schema_file(
+def test_ontology_terms_collection_is_one_subtype_per_schema_file():
+    subtype = parse_edge_schema_file(
         FIXTURES / 'ontology_terms_ontology_terms.Ontology.json'
-    ) is None
+    )
+    assert subtype['db_collection_name'] == 'ontology_terms_ontology_terms'
+    assert subtype['discriminators']['source'] == ['Ontology']
 
 
 def test_parse_asb_subtype_discriminators():
@@ -47,14 +49,22 @@ def test_genes_genes_discriminators_are_source_only():
     assert subtype['discriminators'] == {'source': ['CoXPresdb']}
 
 
-def test_build_curated_schema_skips_single_subtype_and_excluded(tmp_path):
+def test_build_curated_schema_keeps_single_subtype(tmp_path):
     curated = build_curated_schema(FIXTURES, source='fixtures')
-    # variants_proteins (2), genes_genes (2); variants_genes (1) omitted;
-    # ontology_terms_ontology_terms excluded
-    assert curated['collection_count'] == 2
-    assert curated['schema_count'] == 4
-    assert 'variants_genes' not in curated['collections']
-    assert 'ontology_terms_ontology_terms' not in curated['collections']
+    # variants_proteins (2), genes_genes (2), variants_genes (1),
+    # transcripts_proteins (1), ontology_terms_ontology_terms (2)
+    assert curated['collection_count'] == 5
+    assert curated['schema_count'] == 8
+    ontology = curated['collections']['ontology_terms_ontology_terms']
+    assert len(ontology['subtypes']) == 2
+    variants_genes = curated['collections']['variants_genes']
+    assert variants_genes['from_collections'] == ['variants']
+    assert variants_genes['to_collections'] == ['genes']
+    transcripts_proteins = curated['collections']['transcripts_proteins']
+    assert transcripts_proteins['from_collections'] == [
+        'transcripts', 'mm_transcripts',
+    ]
+    assert transcripts_proteins['to_collections'] == ['proteins']
 
     variants_proteins = curated['collections']['variants_proteins']
     assert len(variants_proteins['subtypes']) == 2
@@ -76,9 +86,10 @@ def test_cli_writes_output(tmp_path):
     data = json.loads(output.read_text())
     assert 'variants_proteins' in data['collections']
     assert 'genes_genes' in data['collections']
-    assert 'variants_genes' not in data['collections']
-    assert 'ontology_terms_ontology_terms' not in data['collections']
-    assert data['schema_count'] == 4
+    assert 'variants_genes' in data['collections']
+    assert 'transcripts_proteins' in data['collections']
+    assert 'ontology_terms_ontology_terms' in data['collections']
+    assert data['schema_count'] == 8
 
 
 def test_default_github_ref_uses_env(monkeypatch):
