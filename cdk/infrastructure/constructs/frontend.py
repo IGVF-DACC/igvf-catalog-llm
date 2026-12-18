@@ -150,6 +150,7 @@ class Frontend(Construct):
             secrets={
                 'CATALOG_USERNAME': Secret.from_secrets_manager(catalog_llm_secret, 'CATALOG_USERNAME'),
                 'CATALOG_PASSWORD': Secret.from_secrets_manager(catalog_llm_secret, 'CATALOG_PASSWORD'),
+                'APP_PASSWORD': Secret.from_secrets_manager(catalog_llm_secret, 'APP_PASSWORD'),
                 'OPENAI_API_KEY': Secret.from_secrets_manager(catalog_llm_secret, 'OPENAI_API_KEY'),
             },
             logging=LogDriver.aws_logs(

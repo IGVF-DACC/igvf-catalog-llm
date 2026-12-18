@@ -9,14 +9,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _original_env = {}
 
 # Set test environment variables immediately (needed for app.py import)
-test_vars = ['CATALOG_USERNAME', 'CATALOG_PASSWORD',
+test_vars = ['CATALOG_USERNAME', 'CATALOG_PASSWORD', 'APP_PASSWORD',
              'BACKEND_URL', 'OPENAI_API_KEY']
 for var in test_vars:
     _original_env[var] = os.environ.get(var)
 
 # Set test values
 os.environ['CATALOG_USERNAME'] = 'test_user'
-os.environ['CATALOG_PASSWORD'] = 'test_password'
+os.environ['CATALOG_PASSWORD'] = 'db_password'
+os.environ['APP_PASSWORD'] = 'test_password'
 os.environ['BACKEND_URL'] = 'https://test-db.example.com/'
 os.environ['OPENAI_API_KEY'] = 'test_key'
 

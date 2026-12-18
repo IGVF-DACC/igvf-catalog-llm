@@ -3,8 +3,10 @@
 
 Reads adapter/source-specific files under data/schemas/edges/ and groups them
 by db_collection_name. Each file becomes one subtype with method/source/label
-discriminators and a trimmed property list. Collections with fewer than two
-subtypes are omitted (live schema is enough).
+discriminators and a trimmed property list. Every edge collection is kept,
+including ones with a single subtype, so from_collections and to_collections
+are available for the schema map. The LLM merge still uses the live sample
+for single-subtype collections.
 
 This does not query ArangoDB. Commit both outputs in the repo; the Flask app
 picks one via CURATED_EDGE_SCHEMA_PATH (same pattern as BACKEND_URL):
@@ -54,12 +56,7 @@ DISCRIMINATOR_FIELDS = ('method', 'source', 'label')
 COLLECTION_DISCRIMINATOR_FIELDS = {
     'genes_genes': ('source',),
 }
-# Keep these on the live LIMIT-1 schema; do not curate subtypes.
-EXCLUDED_COLLECTIONS = frozenset({
-    'ontology_terms_ontology_terms',
-})
 MAX_DESCRIPTION_LEN = 160
-MIN_SUBTYPES_PER_COLLECTION = 2
 
 
 def _http_get_json(url: str) -> Any:
@@ -178,6 +175,11 @@ def extract_properties(schema: Dict[str, Any]) -> List[Dict[str, Any]]:
                 entry['enum'] = enum_values
             if 'example' in prop_schema:
                 entry['example'] = prop_schema['example']
+            collections = prop_schema.get('collections')
+            if isinstance(collections, list) and collections:
+                entry['collections'] = [
+                    str(item) for item in collections if item
+                ]
             description = _truncate(prop_schema.get('description'))
             if description:
                 entry['description'] = description
@@ -222,7 +224,7 @@ def parse_edge_schema_file(path: Path) -> Optional[Dict[str, Any]]:
     if not collection:
         # Fallback: filename prefix before first dot, e.g. variants_proteins.ASB.json
         collection = path.name.split('.', 1)[0]
-    if collection in EXCLUDED_COLLECTIONS:
+    if collection.endswith('QA'):
         return None
     properties = extract_properties(schema)
     subtype: Dict[str, Any] = {
@@ -269,15 +271,13 @@ def build_curated_schema(
         }
         bucket['subtypes'].append(subtype_payload)
 
-    # Single-subtype collections stay on the live LIMIT-1 schema sample.
-    collections = {
-        name: bucket
-        for name, bucket in collections.items()
-        if (
-            name not in EXCLUDED_COLLECTIONS
-            and len(bucket['subtypes']) >= MIN_SUBTYPES_PER_COLLECTION
-        )
-    }
+    for bucket in collections.values():
+        from_collections = _endpoint_collections(bucket['subtypes'], '_from')
+        to_collections = _endpoint_collections(bucket['subtypes'], '_to')
+        if from_collections:
+            bucket['from_collections'] = from_collections
+        if to_collections:
+            bucket['to_collections'] = to_collections
 
     return {
         'source': source or str(schemas_dir),
@@ -287,9 +287,30 @@ def build_curated_schema(
     }
 
 
+def _endpoint_collections(
+    subtypes: List[Dict[str, Any]],
+    property_name: str,
+) -> List[str]:
+    """Union of properties._from.collections or properties._to.collections."""
+    found: List[str] = []
+    seen = set()
+    for subtype in subtypes:
+        for prop in subtype.get('properties') or []:
+            if prop.get('name') != property_name:
+                continue
+            for name in prop.get('collections') or []:
+                if name in seen:
+                    continue
+                seen.add(name)
+                found.append(str(name))
+    return found
+
+
 def write_curated_schema(data: Dict[str, Any], output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(data, indent=2, sort_keys=False) + '\n')
+    output.write_text(
+        json.dumps(data, indent=4, ensure_ascii=False, sort_keys=False) + '\n'
+    )
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:

@@ -6,6 +6,16 @@
         {
             "type": "object",
             "properties": {
+                "_from": {
+                    "collections": [
+                        "variants"
+                    ]
+                },
+                "_to": {
+                    "collections": [
+                        "genes"
+                    ]
+                },
                 "label": {
                     "enum": [
                         "eQTL",

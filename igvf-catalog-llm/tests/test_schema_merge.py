@@ -154,9 +154,14 @@ def test_merge_replaces_matching_edges_keeps_nodes_and_unknown_edges():
                 'example_edge': {'label': 'predicted allele-specific binding'},
             },
             {
-                'collection_name': 'genes_genes_SCORPION_QA',
+                'collection_name': 'genes_genes_SCORPION',
                 'collection_type': 'edge',
                 'edge_properties': [{'name': 'score', 'type': 'float'}],
+                'example_edge': {'score': 1.0},
+            },
+            {
+                'collection_name': 'proteins_proteins_QA',
+                'collection_type': 'edge',
                 'example_edge': {'score': 1.0},
             },
         ],
@@ -171,9 +176,71 @@ def test_merge_replaces_matching_edges_keeps_nodes_and_unknown_edges():
     assert by_name['proteins']['example_document']['name'] == 'GATA1'
     assert 'subtypes' in by_name['variants_proteins']
     assert 'example_edge' not in by_name['variants_proteins']
-    assert by_name['genes_genes_SCORPION_QA']['example_edge']['score'] == 1.0
+    assert by_name['genes_genes_SCORPION']['example_edge']['score'] == 1.0
+    assert 'proteins_proteins_QA' not in by_name
     # Original schema must not be mutated
     assert 'subtypes' not in graph_schema['Collection Schema'][1]
+
+
+def test_merge_leaves_ontology_term_edges_on_the_live_sample():
+    graph_schema = {
+        'Graph Schema': [],
+        'Collection Schema': [{
+            'collection_name': 'ontology_terms_ontology_terms',
+            'collection_type': 'edge',
+            'example_edge': {
+                '_from': 'ontology_terms/GO_1',
+                '_to': 'ontology_terms/GO_2',
+                'source': 'GO',
+            },
+        }],
+    }
+    curated = {
+        'collections': {
+            'ontology_terms_ontology_terms': {
+                'subtypes': [{}, {}, {}],
+            },
+        },
+    }
+    merged = merge_curated_edge_schema(graph_schema, curated)
+    entry = merged['Collection Schema'][0]
+    assert entry['example_edge']['source'] == 'GO'
+    assert 'subtypes' not in entry
+
+
+def test_merge_keeps_live_schema_for_single_subtype_collections():
+    graph_schema = {
+        'Graph Schema': [],
+        'Collection Schema': [
+            {
+                'collection_name': 'transcripts_proteins',
+                'collection_type': 'edge',
+                'example_edge': {
+                    '_from': 'mm_transcripts/ENSMUST1',
+                    '_to': 'proteins/ENSP1',
+                },
+            },
+        ],
+    }
+    curated = {
+        'collections': {
+            'transcripts_proteins': {
+                'collection_name': 'transcripts_proteins',
+                'from_collections': ['transcripts', 'mm_transcripts'],
+                'to_collections': ['proteins'],
+                'subtypes': [{
+                    'properties': [
+                        {'name': 'source', 'enum': ['GENCODE']},
+                    ],
+                }],
+            },
+        },
+    }
+
+    merged = merge_curated_edge_schema(graph_schema, curated)
+    entry = merged['Collection Schema'][0]
+    assert entry['example_edge']['_from'] == 'mm_transcripts/ENSMUST1'
+    assert 'subtypes' not in entry
 
 
 def test_apply_curated_edge_schema_sets_schema(tmp_path):

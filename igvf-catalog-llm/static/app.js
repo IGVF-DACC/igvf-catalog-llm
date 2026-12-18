@@ -25,6 +25,9 @@
   const viewGraph = document.getElementById('view-graph');
 
   const maxLimit = Number(window.MAX_AQL_LIMIT || 100);
+  if (typeof cytoscape !== 'function') {
+    showError('The graph library failed to load.');
+  }
   let lastRows = [];
   // idle: not run yet; empty: ran and got 0 rows; rows: ran with data
   let resultsState = 'idle';
@@ -310,6 +313,11 @@
   }
 
   function renderGraph(rows) {
+    if (typeof cytoscape !== 'function') {
+      showError('The graph library failed to load.');
+      graphEmpty.hidden = false;
+      return;
+    }
     const elements = graphElements(rows);
     const hasEdges = elements.some(function (el) {
       return el.data && el.data.source;

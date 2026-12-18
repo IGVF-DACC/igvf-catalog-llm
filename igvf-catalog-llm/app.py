@@ -1,3 +1,4 @@
+import copy
 import json
 import logging
 import os
@@ -31,7 +32,8 @@ from prompt_template import (
     AQL_GENERATION_PROMPT,
     get_aql_generation_prompt,
 )
-from schema_merge import apply_curated_edge_schema
+from schema_map import build_schema_map
+from schema_merge import apply_curated_edge_schema, load_curated_edge_schema
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -300,7 +302,22 @@ def _parse_limit_and_page(data):
     return limit, page * limit, None
 
 
+def _load_curated_edge_schema_for_map():
+    if not CURATED_EDGE_SCHEMA_PATH.is_file():
+        return None
+    try:
+        return load_curated_edge_schema(CURATED_EDGE_SCHEMA_PATH)
+    except (OSError, json.JSONDecodeError) as exc:
+        app.logger.error(
+            'Failed to load curated edge schema from %s: %s',
+            CURATED_EDGE_SCHEMA_PATH,
+            exc,
+        )
+        return None
+
+
 graph, arango_healthy, arango_error = initialize_arango_graph()
+curated_edge_schema_for_map = _load_curated_edge_schema_for_map()
 if graph:
     collection_schema = graph.schema['Collection Schema']
     collection_names = initialize_collection_names(collection_schema)
@@ -319,8 +336,10 @@ def get_updated_graph(graph, collection_schema, selected_collection_names):
             if collection['collection_name'] == collection_name:
                 collection_schema_updated.append(collection)
                 break
-    updated_graph = graph
-    updated_graph.schema['Collection Schema'] = collection_schema_updated
+    updated_graph = copy.copy(graph)
+    schema = dict(graph.schema)
+    schema['Collection Schema'] = collection_schema_updated
+    updated_graph.set_schema(schema)
     return updated_graph
 
 
@@ -340,7 +359,7 @@ def query():
         return jsonify({'error': 'password and query are required'}), 400
 
     # Check password
-    if data['password'] != os.environ.get('CATALOG_PASSWORD'):
+    if data['password'] != os.environ.get('APP_PASSWORD'):
         return jsonify({'error': 'wrong password'}), 403
 
     user_query = data['query']
@@ -379,7 +398,7 @@ def graph_query_generator():
     if not data or 'password' not in data or 'query' not in data:
         return jsonify({'error': 'password and query are required'}), 400
 
-    if data['password'] != os.environ.get('CATALOG_PASSWORD'):
+    if data['password'] != os.environ.get('APP_PASSWORD'):
         return jsonify({'error': 'wrong password'}), 403
 
     user_query = data['query']
@@ -420,7 +439,7 @@ def graph_query_generator_execute():
     if not data or 'password' not in data or 'aql' not in data:
         return jsonify({'error': 'password and aql are required'}), 400
 
-    if data['password'] != os.environ.get('CATALOG_PASSWORD'):
+    if data['password'] != os.environ.get('APP_PASSWORD'):
         return jsonify({'error': 'wrong password'}), 403
 
     aql_query = data['aql']
@@ -446,6 +465,23 @@ def graph_query_generator_execute():
 @app.route('/', methods=['GET'])
 def index():
     return render_template('index.html', max_aql_limit=MAX_AQL_LIMIT)
+
+
+@app.route('/schema', methods=['GET'])
+def schema_page():
+    return render_template('schema.html')
+
+
+@app.route('/api/schema-map', methods=['GET'])
+def schema_map_api():
+    if not graph or not getattr(graph, 'schema', None):
+        return jsonify({
+            'error': 'ArangoDB graph not initialized properly'
+        }), 503
+    return jsonify(build_schema_map(
+        graph.schema,
+        curated_edge_schema_for_map,
+    ))
 
 # Create Flask endpoint for health check
 

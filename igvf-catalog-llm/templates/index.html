@@ -8,14 +8,16 @@
 </head>
 <body>
   <header class="topbar">
-    <div>
+    <div class="topbar-chrome">
+      <nav class="app-nav" aria-label="Pages">
+        <a href="/" aria-current="page">Query</a>
+        <a href="/schema">Schema</a>
+      </nav>
+    </div>
+    <div class="topbar-brand">
       <h1>IGVF Catalog AQL Explorer</h1>
       <p>Generate AQL from a question, edit it, then run it against the catalog.</p>
     </div>
-    <label class="password-field">
-      Password
-      <input id="password" type="password" autocomplete="current-password" placeholder="API password">
-    </label>
   </header>
 
   <main>
@@ -24,6 +26,10 @@
       <h2>1. Question</h2>
       <textarea id="question" rows="4" placeholder="Can you tell me the variant with SPDI of NC_000012.12:102855312:C:T is associated with what diseases"></textarea>
       <div class="row">
+        <label class="password-field">
+          Password
+          <input id="password" type="password" autocomplete="current-password" placeholder="App password">
+        </label>
         <button id="generate" type="button">Generate AQL</button>
         <span id="generate-status" class="status" aria-live="polite"></span>
       </div>
@@ -80,7 +86,7 @@
   </main>
 
   <script>window.MAX_AQL_LIMIT = Number("{{ max_aql_limit }}");</script>
-  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
+  <script src="{{ url_for('static', filename='cytoscape.min.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
